@@ -11,70 +11,83 @@ import {
 } from 'react-native';
 import { useRemoteMediaClient } from 'react-native-google-cast';
 import { Ionicons } from '@expo/vector-icons';
-import { JellyfinServerConfig, JellyfinItem } from '../types';
-import { fetchLibraryItems, getStreamUrl, getImageUrl } from '../services/jellyfin';
+import { MediaItem, SourceConfig } from '../types';
+import { getAdapterFor } from '../services/sources';
+import { resolvePlexParentId } from '../services/plex';
 
 interface Props {
-  config: JellyfinServerConfig | null;
+  sources: SourceConfig[];
 }
 
-export default function JellyfinTab({ config }: Props) {
+export default function LibraryTab({ sources }: Props) {
   const remoteMediaClient = useRemoteMediaClient();
-  const [items, setItems] = useState<JellyfinItem[]>([]);
+  const [activeSourceId, setActiveSourceId] = useState<string | null>(sources[0]?.id ?? null);
+  const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stack, setStack] = useState<{ id?: string; label: string }[]>([
     { id: undefined, label: 'Library' },
   ]);
 
+  const activeSource = sources.find((s) => s.id === activeSourceId) ?? null;
   const currentFolder = stack[stack.length - 1];
 
   const load = useCallback(
-    async (parentId?: string) => {
-      if (!config) return;
+    async (source: SourceConfig | null, parentId?: string) => {
+      if (!source) return;
       setLoading(true);
       setError(null);
       try {
-        const result = await fetchLibraryItems(config, parentId);
+        const adapter = getAdapterFor(source);
+        const resolvedParentId =
+          source.kind === 'plex' && parentId ? resolvePlexParentId(parentId) : parentId;
+        const result = await adapter.listItems(source, resolvedParentId);
         setItems(result);
       } catch (e: any) {
-        setError(e?.message ?? 'Failed to reach Jellyfin server');
+        setError(e?.message ?? 'Failed to reach server');
       } finally {
         setLoading(false);
       }
     },
-    [config]
+    []
   );
 
   useEffect(() => {
-    load(currentFolder.id);
+    load(activeSource, currentFolder.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentFolder.id, config]);
+  }, [activeSourceId, currentFolder.id]);
 
-  const openItem = (item: JellyfinItem) => {
-    if (item.Type === 'Folder' || item.Type === 'Series') {
-      setStack((prev) => [...prev, { id: item.Id, label: item.Name }]);
+  const switchSource = (sourceId: string) => {
+    setActiveSourceId(sourceId);
+    setStack([{ id: undefined, label: 'Library' }]);
+  };
+
+  const openItem = (item: MediaItem) => {
+    if (item.type === 'folder' || item.type === 'series') {
+      setStack((prev) => [...prev, { id: item.id, label: item.title }]);
       return;
     }
     castItem(item);
   };
 
-  const castItem = async (item: JellyfinItem) => {
-    if (!config) return;
+  const castItem = async (item: MediaItem) => {
+    if (!activeSource) return;
     if (!remoteMediaClient) {
       Alert.alert('Not Connected', 'Tap the Cast icon and select your TV first.');
       return;
     }
     try {
+      const adapter = getAdapterFor(activeSource);
+      const streamUrl = adapter.getStreamUrl(activeSource, item);
       await remoteMediaClient.loadMedia({
         mediaInfo: {
-          contentUrl: getStreamUrl(config, item.Id),
+          contentUrl: streamUrl,
           contentType: 'video/mp4',
           streamType: 'buffered',
           metadata: {
             type: 'movie',
-            title: item.Name,
-            images: [{ url: getImageUrl(config, item.Id) }],
+            title: item.title,
+            images: item.thumbUrl ? [{ url: item.thumbUrl }] : undefined,
           },
         },
         autoplay: true,
@@ -88,12 +101,12 @@ export default function JellyfinTab({ config }: Props) {
     if (stack.length > 1) setStack((prev) => prev.slice(0, -1));
   };
 
-  if (!config) {
+  if (sources.length === 0) {
     return (
       <View style={styles.center}>
         <Ionicons name="server-outline" size={40} color="#475569" />
         <Text style={styles.emptyText}>
-          Set up your Jellyfin server in the Settings tab first.
+          Add a Jellyfin or Plex server in the Settings tab first.
         </Text>
       </View>
     );
@@ -101,6 +114,27 @@ export default function JellyfinTab({ config }: Props) {
 
   return (
     <View style={styles.container}>
+      {sources.length > 1 && (
+        <View style={styles.sourceSwitcher}>
+          {sources.map((s) => (
+            <TouchableOpacity
+              key={s.id}
+              style={[styles.sourceChip, s.id === activeSourceId && styles.sourceChipActive]}
+              onPress={() => switchSource(s.id)}
+            >
+              <Ionicons
+                name={s.kind === 'plex' ? 'logo-plex' : 'film-outline'}
+                size={14}
+                color={s.id === activeSourceId ? '#0f172a' : '#cbd5e1'}
+              />
+              <Text style={[styles.sourceChipText, s.id === activeSourceId && styles.sourceChipTextActive]}>
+                {s.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
       <View style={styles.header}>
         {stack.length > 1 && (
           <TouchableOpacity onPress={goBack} style={styles.backBtn}>
@@ -116,23 +150,26 @@ export default function JellyfinTab({ config }: Props) {
       {!loading && !error && (
         <FlatList
           data={items}
-          keyExtractor={(item) => item.Id}
+          keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: 12 }}
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.row} onPress={() => openItem(item)}>
-              <Image
-                source={{ uri: getImageUrl(config, item.Id) }}
-                style={styles.thumb}
-              />
+              {item.thumbUrl ? (
+                <Image source={{ uri: item.thumbUrl }} style={styles.thumb} />
+              ) : (
+                <View style={[styles.thumb, styles.thumbPlaceholder]}>
+                  <Ionicons name="folder-outline" size={20} color="#64748b" />
+                </View>
+              )}
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.rowTitle}>{item.Name}</Text>
+                <Text style={styles.rowTitle}>{item.title}</Text>
                 <Text style={styles.rowMeta}>
-                  {item.Type}
-                  {item.ProductionYear ? ` · ${item.ProductionYear}` : ''}
+                  {item.type}
+                  {item.year ? ` · ${item.year}` : ''}
                 </Text>
               </View>
               <Ionicons
-                name={item.Type === 'Folder' || item.Type === 'Series' ? 'chevron-forward' : 'play-circle'}
+                name={item.type === 'folder' || item.type === 'series' ? 'chevron-forward' : 'play-circle'}
                 size={24}
                 color="#38bdf8"
               />
@@ -146,6 +183,28 @@ export default function JellyfinTab({ config }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#0f172a' },
+  sourceSwitcher: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 4,
+    backgroundColor: '#0f172a',
+  },
+  sourceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#1e293b',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  sourceChipActive: { backgroundColor: '#38bdf8', borderColor: '#38bdf8' },
+  sourceChipText: { color: '#cbd5e1', fontSize: 12, fontWeight: '600' },
+  sourceChipTextActive: { color: '#0f172a' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -168,6 +227,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   thumb: { width: 50, height: 70, borderRadius: 6, backgroundColor: '#334155' },
+  thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   rowTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '600' },
   rowMeta: { color: '#94a3b8', fontSize: 12, marginTop: 4 },
 });

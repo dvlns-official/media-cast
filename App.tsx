@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { SafeAreaView, View, TouchableOpacity, Text, StyleSheet, StatusBar } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CastButton } from 'react-native-google-cast';
-import JellyfinTab from './src/components/JellyfinTab';
+import LibraryTab from './src/components/LibraryTab';
 import LocalMediaTab from './src/components/LocalMediaTab';
 import SettingsTab from './src/components/SettingsTab';
-import { JellyfinServerConfig } from './src/types';
+import { SourceConfig } from './src/types';
 
-type Tab = 'jellyfin' | 'local' | 'settings';
+type Tab = 'library' | 'local' | 'settings';
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('jellyfin');
-  const [config, setConfig] = useState<JellyfinServerConfig | null>(null);
+  const [tab, setTab] = useState<Tab>('library');
+  const [sources, setSources] = useState<SourceConfig[]>([]);
 
   return (
     <SafeAreaView style={styles.root}>
@@ -23,15 +23,15 @@ export default function App() {
       </View>
 
       <View style={styles.content}>
-        {tab === 'jellyfin' && <JellyfinTab config={config} />}
+        {tab === 'library' && <LibraryTab sources={sources} />}
         {tab === 'local' && <LocalMediaTab />}
-        {tab === 'settings' && <SettingsTab config={config} onSave={setConfig} />}
+        {tab === 'settings' && <SettingsTab sources={sources} onChange={setSources} />}
       </View>
 
       <View style={styles.tabBar}>
-        <TouchableOpacity style={styles.tabItem} onPress={() => setTab('jellyfin')}>
-          <Ionicons name="film-outline" size={22} color={tab === 'jellyfin' ? '#38bdf8' : '#64748b'} />
-          <Text style={[styles.tabLabel, tab === 'jellyfin' && styles.tabLabelActive]}>Jellyfin</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={() => setTab('library')}>
+          <Ionicons name="film-outline" size={22} color={tab === 'library' ? '#38bdf8' : '#64748b'} />
+          <Text style={[styles.tabLabel, tab === 'library' && styles.tabLabelActive]}>Library</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.tabItem} onPress={() => setTab('local')}>
           <Ionicons name="phone-portrait-outline" size={22} color={tab === 'local' ? '#38bdf8' : '#64748b'} />

@@ -1,18 +1,38 @@
 # MediaCast
 
 A phone app that casts to a Google Cast device (e.g. a Mi Box S / Chromecast)
-from two legitimate sources:
+from the media servers you run yourself — one unified library view instead
+of hopping between each platform's own app.
 
-1. **Jellyfin tab** — browse your own self-hosted Jellyfin media server and
-   cast titles directly to the TV.
-2. **Local Media tab** — pick a video/audio/photo file on your phone to cast
-   (direct phone-file casting needs a small local HTTP server on-device to
-   serve the picked file to the Cast receiver — not yet implemented, tracked
-   as a follow-up).
+## Sources
+
+MediaCast uses a `MediaSourceAdapter` contract (see `src/types.ts`) so each
+backend is just an adapter behind one UI:
+
+- **Jellyfin** (`src/services/jellyfin.ts`) — your own self-hosted Jellyfin
+  server, authenticated with an API key you generate.
+- **Plex** (`src/services/plex.ts`) — your own Plex Media Server, authenticated
+  with your account's X-Plex-Token.
+
+Add as many servers as you like in the Settings tab; the Library tab shows a
+source switcher when more than one is configured, and browsing/casting works
+identically across both.
+
+Adding a third source later (e.g. Emby) means writing one more file that
+implements `MediaSourceAdapter` and registering it in
+`src/services/sources.ts` — the UI and cast logic don't change.
 
 There is deliberately no generic web browser, site stream-sniffer, or ad
-blocker in this app — casting is limited to content from a server you
-configure yourself (Jellyfin) or files already on your device.
+blocker in this app — every source is a server you configure and authenticate
+to yourself.
+
+## Local Media tab
+
+Pick a video/audio/photo file on your phone to cast. Direct phone-file
+casting needs a small local HTTP server on-device to serve the picked file
+to the Cast receiver — not yet implemented, tracked as a follow-up. In the
+meantime, add files to your Jellyfin/Plex library and cast from the Library
+tab.
 
 ## Setup
 
@@ -21,7 +41,7 @@ npm install
 npx expo install
 ```
 
-Then either run on a connected/emulated Android device with a dev client:
+Run on a connected/emulated Android device with a dev client:
 
 ```bash
 npx expo run:android
@@ -35,27 +55,35 @@ eas login
 eas build -p android --profile preview
 ```
 
-## Configuring the Jellyfin tab
+## Configuring a server
 
-In the app's Settings tab, fill in:
+In the app's Settings tab, pick Jellyfin or Plex and fill in:
 
+**Jellyfin**
 - **Server URL** — e.g. `http://192.168.1.50:8096` on your LAN, or your
-  Jellyfin machine's Tailscale hostname/IP for remote access (e.g.
-  `http://optiplex.tailxxxx.ts.net:8096`).
-- **API Key** — generate one in Jellyfin's dashboard under
-  Settings → API Keys.
-- **User Id** — found in Jellyfin's dashboard under
-  Settings → Users → (your user); the Id is in that page's URL.
+  Jellyfin machine's Tailscale hostname/IP for remote access.
+- **API Key** — Jellyfin dashboard → Settings → API Keys → create a new key.
+- **User Id** — Jellyfin dashboard → Settings → Users → (your user); the Id
+  is in that page's URL.
+
+**Plex**
+- **Server URL** — e.g. `http://192.168.1.50:32400` on your LAN, or your
+  server's Tailscale hostname/IP for remote access.
+- **X-Plex-Token** — your own account/server token, per Plex's support docs
+  on finding an authentication token.
 
 ## Project layout
 
 ```
-App.tsx                         Tab navigation (Jellyfin / Local Media / Settings)
+App.tsx                         Tab navigation (Library / Local Media / Settings)
 src/
-  types.ts                      Shared TypeScript types
-  services/jellyfin.ts          Minimal Jellyfin REST client
+  types.ts                      Shared types incl. MediaSourceAdapter contract
+  services/
+    jellyfin.ts                 Jellyfin adapter
+    plex.ts                     Plex adapter
+    sources.ts                  Adapter registry (dispatch by source kind)
   components/
-    JellyfinTab.tsx             Browse + cast from your Jellyfin library
+    LibraryTab.tsx              Unified browse + cast across all configured sources
     LocalMediaTab.tsx           Pick + cast a local phone file
-    SettingsTab.tsx             Jellyfin server connection settings
+    SettingsTab.tsx             Add/remove Jellyfin and Plex servers
 ```
