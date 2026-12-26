@@ -5,7 +5,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "backgroundColor": "#0f172a",
+    "splash": {
+      "backgroundColor": "#0f172a"
+    },
     "android": {
+      "backgroundColor": "#0f172a",
       "package": "com.dvlns.mediacast",
       "permissions": [
         "INTERNET",
