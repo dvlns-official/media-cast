@@ -12,17 +12,10 @@ const { withMainActivity, withAndroidManifest, AndroidConfig } = require('@expo/
  * path, this plugin does the two things it would have done, but for
  * Kotlin: adds the CastOptionsProvider <meta-data> entry to
  * AndroidManifest.xml, and the CastContext.getSharedInstance(this)
- * lazy-init call to MainActivity.kt's onCreate.
+ * lazy-init call to onCreate.
  *
  * Reference (Java version of the same steps):
  * https://react-native-google-cast.github.io/docs/getting-started/setup
- *
- * IMPORTANT: do not also list "react-native-google-cast" as a plugin in
- * app.json — only this one. The native Gradle dependency
- * (play-services-cast-framework) still comes from the library's Gradle
- * integration (android/build.gradle autolinking), which is unaffected and
- * still applies automatically; only the Expo *mod* (the prebuild-time
- * file patcher) is being replaced here.
  */
 function withGoogleCastManual(config) {
   config = withAndroidManifestCastProvider(config);
@@ -59,13 +52,37 @@ function withMainActivityCastInit(config) {
       return config;
     }
 
-    let contents = config.modResults.contents;
+    const lines = config.modResults.contents.split('\n');
 
+    // 1. Ensure the CastContext import is present. Insert it right after
+    //    the LAST existing import line (or after the package line if there
+    //    are no imports yet), rather than relying on a single regex against
+    //    the whole file — this is robust to template variations in
+    //    comments/blank lines around the package declaration.
     const importLine = 'import com.google.android.gms.cast.framework.CastContext';
-    if (!contents.includes(importLine)) {
-      contents = contents.replace(/^(package .+\n)/m, `$1\n${importLine}\n`);
+    const hasImport = lines.some((l) => l.trim() === importLine);
+
+    if (!hasImport) {
+      let lastImportIdx = -1;
+      let packageIdx = -1;
+      lines.forEach((l, i) => {
+        const trimmed = l.trim();
+        if (trimmed.startsWith('import ')) lastImportIdx = i;
+        if (packageIdx === -1 && trimmed.startsWith('package ')) packageIdx = i;
+      });
+
+      const insertAfter = lastImportIdx !== -1 ? lastImportIdx : packageIdx;
+      if (insertAfter !== -1) {
+        lines.splice(insertAfter + 1, 0, importLine);
+      } else {
+        // No package/import line found at all (shouldn't happen) — prepend.
+        lines.unshift(importLine);
+      }
     }
 
+    let contents = lines.join('\n');
+
+    // 2. Ensure the lazy-init call is present inside onCreate.
     if (!contents.includes('CastContext.getSharedInstance')) {
       const initLine = '    CastContext.getSharedInstance(this)';
       if (/override fun onCreate\(/.test(contents)) {
