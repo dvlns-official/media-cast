@@ -34,6 +34,32 @@ to the Cast receiver — not yet implemented, tracked as a follow-up. In the
 meantime, add files to your Jellyfin/Plex library and cast from the Library
 tab.
 
+## A note on the Google Cast Android setup (`plugins/withGoogleCastManual.js`)
+
+`react-native-google-cast`'s own Expo config plugin only knows how to patch
+a Java `MainActivity.java` at prebuild time. Expo SDK 51 / React Native 0.74
+generate a Kotlin `MainActivity.kt` by default, and the library's plugin
+throws ("does not support kotlin MainActivity yet") instead of patching it,
+which aborts the whole prebuild.
+
+Rather than fight that upstream code path, `app.json` does **not** list
+`"react-native-google-cast"` as a plugin. Instead it lists our own
+`./plugins/withGoogleCastManual.js`, which does the same two things the
+library's plugin would have done, written for Kotlin:
+
+1. Adds the `OPTIONS_PROVIDER_CLASS_NAME` `<meta-data>` entry to
+   `AndroidManifest.xml`.
+2. Adds the `CastContext.getSharedInstance(this)` lazy-init call to
+   `MainActivity.kt`'s `onCreate`.
+
+The library's Gradle-side autolinking (the `play-services-cast-framework`
+dependency, the native Java/Kotlin cast module itself) is untouched and
+still applies automatically — only the broken prebuild *mod* is replaced.
+
+If a future version of `react-native-google-cast` adds proper Kotlin
+support, this workaround plugin can be removed and
+`"react-native-google-cast"` added back to the `plugins` array directly.
+
 ## Setup
 
 ```bash
@@ -76,6 +102,8 @@ In the app's Settings tab, pick Jellyfin or Plex and fill in:
 
 ```
 App.tsx                         Tab navigation (Library / Local Media / Settings)
+plugins/
+  withGoogleCastManual.js       Kotlin-compatible Google Cast Android setup (see above)
 src/
   types.ts                      Shared types incl. MediaSourceAdapter contract
   services/

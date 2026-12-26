@@ -17,7 +17,7 @@
       ]
     },
     "plugins": [
-      "react-native-google-cast",
+      "./plugins/withGoogleCastManual.js",
       [
         "expo-build-properties",
         {
