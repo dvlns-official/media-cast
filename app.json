@@ -18,6 +18,7 @@
     },
     "plugins": [
       "./plugins/withGoogleCastManual.js",
+      "./plugins/withGoogleCastFrameworkVersionPin.js",
       [
         "expo-build-properties",
         {

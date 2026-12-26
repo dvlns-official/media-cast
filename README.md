@@ -60,6 +60,22 @@ If a future version of `react-native-google-cast` adds proper Kotlin
 support, this workaround plugin can be removed and
 `"react-native-google-cast"` added back to the `plugins` array directly.
 
+## A note on the Cast Framework version pin (`plugins/withGoogleCastFrameworkVersionPin.js`)
+
+Separately, `react-native-google-cast`'s Gradle autolinking resolves
+`play-services-cast-framework` with a floating `+` version by default. That
+can silently pull in a release whose transitive `androidx.mediarouter` /
+`androidx.core` dependencies require a newer `compileSdk`/Android Gradle
+Plugin than this project's RN 0.74 / AGP 8.2.1 template supports, failing
+at the `checkDebugAarMetadata` Gradle task with errors like "requires
+compileSdkVersion 37" or "requires Android Gradle plugin 9.1.0 or higher".
+
+`withGoogleCastFrameworkVersionPin.js` adds a `resolutionStrategy.force` to
+`android/app/build.gradle` pinning `play-services-cast-framework` to
+`21.4.0`, a version known to work with `compileSdk 34`/AGP 8.2.1. If you
+upgrade Expo/React Native (and therefore AGP) later, this pin can likely be
+removed or bumped.
+
 ## Setup
 
 ```bash
